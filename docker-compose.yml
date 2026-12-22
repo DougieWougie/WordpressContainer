@@ -1,6 +1,6 @@
 services:
   mariadb:
-    image: mariadb:lts
+    image: mariadb:12.3
     restart: unless-stopped
     networks:
       - backend
@@ -11,6 +11,7 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD_FILE: /run/secrets/db_password
+      MARIADB_AUTO_UPGRADE: "1"
     secrets:
       - db_root_password
       - db_password
@@ -29,7 +30,7 @@ services:
         max-file: "3"
 
   wordpress:
-    image: wordpress:6-php8.3-apache
+    image: wordpress:7-php8.3-apache
     restart: unless-stopped
     depends_on:
       mariadb:
