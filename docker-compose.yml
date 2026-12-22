@@ -1,12 +1,15 @@
 services:
   mariadb:
-    image: mariadb:lts
+    image: mariadb:12.3
     restart: unless-stopped
+    networks:
+      - backend
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MARIADB_AUTO_UPGRADE: "1"
     volumes:
       - db_data:/var/lib/mysql
       - ./config/my.cnf:/etc/mysql/conf.d/custom.cnf:ro
@@ -22,11 +25,14 @@ services:
         max-file: "3"
 
   wordpress:
-    image: wordpress:6-php8.3-apache
+    image: wordpress:7-php8.3-apache
     restart: unless-stopped
     depends_on:
       mariadb:
         condition: service_healthy
+    networks:
+      - backend
+      - proxy
     ports:
       - "127.0.0.1:8080:80"
     environment:
@@ -37,14 +43,42 @@ services:
       WORDPRESS_CONFIG_EXTRA: |
         $$_SERVER['HTTPS'] = 'on';
         define('FORCE_SSL_ADMIN', true);
+        define('DISABLE_WP_CRON', true);
     volumes:
       - wp_data:/var/www/html
+      - ./themes:/var/www/html/wp-content/themes
       - ./config/php.ini:/usr/local/etc/php/conf.d/custom.ini:ro
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
+
+  wp-cron:
+    image: curlimages/curl:latest
+    restart: unless-stopped
+    depends_on:
+      - wordpress
+    networks:
+      - backend
+    entrypoint: /bin/sh
+    command: >
+      -c "while true; do
+        curl -fsS -o /dev/null 'http://wordpress/wp-cron.php?doing_wp_cron' 2>&1;
+        sleep 300;
+      done"
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "1m"
+        max-file: "1"
+
+
+networks:
+  backend:
+    driver: bridge
+  proxy:
+    external: true
 
 volumes:
   db_data:
